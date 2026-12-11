@@ -1,0 +1,50 @@
+name: Site
+
+# Publishes Loon's launch page at loonbrowser.github.io. The page's source lives in site/ of
+# picturesuo/loon; this workflow builds it from there, so the page is never edited here.
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Picks up site changes and new releases in picturesuo/loon, which cannot start runs here.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: picturesuo/loon
+          ref: main
+      - name: Build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # The Download button, the Homebrew line and the Sponsor button appear only once what they point to exists.
+        run: |
+          flags=""
+          if gh api repos/picturesuo/loon/releases/latest --silent 2>/dev/null; then flags="$flags --release"; fi
+          if gh api repos/picturesuo/homebrew-tap/contents/Casks/loon.rb --silent 2>/dev/null; then flags="$flags --cask"; fi
+          if [ -f .github/FUNDING.yml ]; then flags="$flags --sponsors"; fi
+          site/build.sh _site $flags
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
